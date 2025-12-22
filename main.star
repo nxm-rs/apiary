@@ -41,7 +41,8 @@ DEFAULT_CONFIG = {
     "check_timeout": "10m",  # Maximum time for all checks
 }
 
-def run(plan, args = {}):
+
+def run(plan, args={}):
     """
     Deploy Swarm Bee testing environment and run checks.
 
@@ -96,15 +97,12 @@ def run(plan, args = {}):
     # Wait for Reth to be ready (check if it's producing blocks)
     plan.print("Waiting for Reth to start producing blocks...")
     plan.wait(
-        service_name = "reth-swap",
-        recipe = GetHttpRequestRecipe(
-            port_id = "metrics",
-            endpoint = "/metrics"
-        ),
-        field = "code",
-        assertion = "==",
-        target_value = 200,
-        timeout = "2m"
+        service_name="reth-swap",
+        recipe=GetHttpRequestRecipe(port_id="metrics", endpoint="/metrics"),
+        field="code",
+        assertion="==",
+        target_value=200,
+        timeout="2m",
     )
     plan.print("   Reth is ready")
     plan.print("")
@@ -132,21 +130,20 @@ def run(plan, args = {}):
     # Step 6: Deploy Bee bootnode
     plan.print("Step 6/9: Deploying Bee bootnode...")
     plan.print("")
-    bootnode = bee.deploy_bootnode(plan, config, reth_service, contract_addresses, key_artifacts[0])
+    bootnode = bee.deploy_bootnode(
+        plan, config, reth_service, contract_addresses, key_artifacts[0]
+    )
     plan.print("")
 
     # Wait for bootnode to be ready
     plan.print("Waiting for bootnode to be ready...")
     plan.wait(
-        service_name = "bootnode",
-        recipe = GetHttpRequestRecipe(
-            port_id = "api",
-            endpoint = "/health"
-        ),
-        field = "code",
-        assertion = "==",
-        target_value = 200,
-        timeout = "3m"
+        service_name="bootnode",
+        recipe=GetHttpRequestRecipe(port_id="api", endpoint="/health"),
+        field="code",
+        assertion="==",
+        target_value=200,
+        timeout="3m",
     )
     plan.print("   Bootnode is ready")
     plan.print("")
@@ -160,31 +157,27 @@ def run(plan, args = {}):
     # Step 7: Deploy Bee cluster nodes
     plan.print("Step 7/9: Deploying {} Bee node(s)...".format(config["bee_count"]))
     plan.print("")
-    bee_nodes = bee.deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts, bootnode_underlay)
+    bee_nodes = bee.deploy_cluster(
+        plan, config, reth_service, contract_addresses, key_artifacts, bootnode_underlay
+    )
     plan.print("")
 
     # Wait for all cluster nodes to be ready
     for i in range(config["bee_count"]):
         node_name = "bee-{}".format(i)
         plan.wait(
-            service_name = node_name,
-            recipe = GetHttpRequestRecipe(
-                port_id = "api",
-                endpoint = "/health"
-            ),
-            field = "code",
-            assertion = "==",
-            target_value = 200,
-            timeout = "3m"
+            service_name=node_name,
+            recipe=GetHttpRequestRecipe(port_id="api", endpoint="/health"),
+            field="code",
+            assertion="==",
+            target_value=200,
+            timeout="3m",
         )
         plan.print("   {} is ready".format(node_name))
 
     # Step 8: Wait for peer discovery
     plan.print("Step 8/9: Waiting for peer discovery (30 seconds)...")
-    plan.exec(
-        service_name = "bootnode",
-        recipe = ExecRecipe(command = ["sleep", "30"])
-    )
+    plan.exec(service_name="bootnode", recipe=ExecRecipe(command=["sleep", "30"]))
     plan.print("")
 
     # Step 9: Run checks via apiarist
@@ -244,5 +237,5 @@ def run(plan, args = {}):
         "reth": reth_service,
         "bootnode": bootnode,
         "bee_nodes": bee_nodes,
-        "test_results": test_results
+        "test_results": test_results,
     }

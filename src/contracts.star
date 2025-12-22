@@ -14,6 +14,7 @@ The deployment script outputs contract addresses which are parsed and returned.
 # Contract source configuration
 CONTRACT_REPO_URL = "https://github.com/nxm-rs/swarm-contracts.git"
 
+
 def deploy_contracts(plan, reth_service):
     """
     Deploy Swarm smart contracts to Reth using Foundry's forge script.
@@ -29,7 +30,9 @@ def deploy_contracts(plan, reth_service):
     # Deployer private key from test mnemonic:
     # "test test test test test test test test test test test junk"
     # First account: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-    DEPLOYER_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+    DEPLOYER_PRIVATE_KEY = (
+        "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+    )
     RPC_URL = "http://reth-swap:8545"
     NETWORK_ID = 0  # Local testing network
 
@@ -141,53 +144,59 @@ tail -f /dev/null
 
     # Run the deployment service using Foundry image
     deploy_result = plan.add_service(
-        name = "contract-deployer",
-        config = ServiceConfig(
-            image = "ghcr.io/foundry-rs/foundry:latest",
-            entrypoint = ["/bin/sh"],
-            cmd = ["-c", deployment_script],
+        name="contract-deployer",
+        config=ServiceConfig(
+            image="ghcr.io/foundry-rs/foundry:latest",
+            entrypoint=["/bin/sh"],
+            cmd=["-c", deployment_script],
         ),
-        description = "Deploys Swarm smart contracts using Foundry"
+        description="Deploys Swarm smart contracts using Foundry",
     )
 
     # Wait for deployment to complete by polling for completion marker
     plan.print("   Waiting for contract deployment (this may take 60-120 seconds)...")
     plan.wait(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["sh", "-c", "test -f /tmp/deployment_complete && head -1 /tmp/deployment_complete"]),
-        field = "output",
-        assertion = "==",
-        target_value = "DEPLOYMENT_COMPLETE\n",
-        timeout = "180s",
-        interval = "5s",
+        service_name="contract-deployer",
+        recipe=ExecRecipe(
+            command=[
+                "sh",
+                "-c",
+                "test -f /tmp/deployment_complete && head -1 /tmp/deployment_complete",
+            ]
+        ),
+        field="output",
+        assertion="==",
+        target_value="DEPLOYMENT_COMPLETE\n",
+        timeout="180s",
+        interval="5s",
     )
 
     # Extract actual deployed addresses from the deployer container
     # forge script deploys to addresses that may differ from nonce-based calculations
 
     test_token_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_test_token"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_test_token"]),
     )
     postage_stamp_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_postage_stamp"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_postage_stamp"]),
     )
     price_oracle_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_price_oracle"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_price_oracle"]),
     )
     stake_registry_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_stake_registry"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_stake_registry"]),
     )
     redistribution_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_redistribution"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_redistribution"]),
     )
     swap_factory_result = plan.exec(
-        service_name = "contract-deployer",
-        recipe = ExecRecipe(command = ["cat", "/tmp/addr_swap_factory"]),
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_swap_factory"]),
     )
 
     # Build contract addresses dict from actual deployment results

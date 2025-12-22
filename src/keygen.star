@@ -5,6 +5,7 @@ Generates Ethereum keystore files (swarm.key) for Bee nodes.
 Uses Foundry's `cast wallet` to create standard encrypted keystore format.
 """
 
+
 def generate_bee_keys(plan, node_count):
     """
     Generate swarm.key files for all Bee nodes (bootnode + cluster).
@@ -24,7 +25,9 @@ def generate_bee_keys(plan, node_count):
 
     total_nodes = node_count + 1  # +1 for bootnode
 
-    plan.print("🔑 Generating {} Bee keystore files using Foundry cast...".format(total_nodes))
+    plan.print(
+        "🔑 Generating {} Bee keystore files using Foundry cast...".format(total_nodes)
+    )
 
     # Inline bash script to generate keystores using cast wallet
     # We embed it directly in the command to avoid render_templates issues
@@ -73,24 +76,30 @@ done
 echo "KEY_GENERATION_COMPLETE"
 touch /tmp/keys/.ready
 tail -f /dev/null
-""".format(node_count = total_nodes)
+""".format(
+        node_count=total_nodes
+    )
 
     # Start keygen service using Foundry image
     keygen_service = plan.add_service(
-        name = "keygen",
-        config = ServiceConfig(
-            image = "ghcr.io/foundry-rs/foundry:latest",
-            entrypoint = ["/bin/sh"],
-            cmd = ["-c", keygen_command],
+        name="keygen",
+        config=ServiceConfig(
+            image="ghcr.io/foundry-rs/foundry:latest",
+            entrypoint=["/bin/sh"],
+            cmd=["-c", keygen_command],
         ),
     )
 
     # Wait for key generation to complete
     plan.exec(
-        service_name = "keygen",
-        recipe = ExecRecipe(
-            command = ["sh", "-c", "while [ ! -f /tmp/keys/.ready ]; do sleep 1; done && echo 'ready'"]
-        )
+        service_name="keygen",
+        recipe=ExecRecipe(
+            command=[
+                "sh",
+                "-c",
+                "while [ ! -f /tmp/keys/.ready ]; do sleep 1; done && echo 'ready'",
+            ]
+        ),
     )
 
     # Store the keys directory as artifacts for each node
@@ -98,25 +107,23 @@ tail -f /dev/null
     for i in range(total_nodes):
         artifact_name = "node-{}-keys".format(i)
         plan.store_service_files(
-            service_name = "keygen",
-            src = "/tmp/keys/node-{}".format(i),
-            name = artifact_name,
+            service_name="keygen",
+            src="/tmp/keys/node-{}".format(i),
+            name=artifact_name,
         )
         node_key_artifacts.append(artifact_name)
 
     # Store addresses.txt as an artifact for funding
     plan.store_service_files(
-        service_name = "keygen",
-        src = "/tmp/keys/addresses.txt",
-        name = "bee-addresses",
+        service_name="keygen",
+        src="/tmp/keys/addresses.txt",
+        name="bee-addresses",
     )
 
     # Extract addresses
     addresses_result = plan.exec(
-        service_name = "keygen",
-        recipe = ExecRecipe(
-            command = ["cat", "/tmp/keys/addresses.txt"]
-        )
+        service_name="keygen",
+        recipe=ExecRecipe(command=["cat", "/tmp/keys/addresses.txt"]),
     )
 
     addresses_output = addresses_result["output"].strip()

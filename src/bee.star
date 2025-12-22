@@ -30,24 +30,27 @@ def deploy_bootnode(plan, config, reth_service, contract_addresses, key_artifact
     # This is necessary because Kurtosis mounts artifacts as read-only, but Bee needs
     # to create libp2p_v2.key and pss.key in the keys directory
     bootnode_service_config = ServiceConfig(
-        image = bee_image,
-        entrypoint = ["/bin/sh"],
-        cmd = ["-c", "mkdir -p /home/bee/.bee/keys && cp /tmp/mounted-keys/* /home/bee/.bee/keys/ && bee start"],
-        ports = {
+        image=bee_image,
+        entrypoint=["/bin/sh"],
+        cmd=[
+            "-c",
+            "mkdir -p /home/bee/.bee/keys && cp /tmp/mounted-keys/* /home/bee/.bee/keys/ && bee start",
+        ],
+        ports={
             "api": PortSpec(
-                number = 1633,
-                transport_protocol = "TCP",
-                application_protocol = "http",
+                number=1633,
+                transport_protocol="TCP",
+                application_protocol="http",
             ),
             "p2p": PortSpec(
-                number = 1634,
-                transport_protocol = "TCP",
+                number=1634,
+                transport_protocol="TCP",
             ),
         },
-        files = {
+        files={
             "/tmp/mounted-keys": key_artifact,
         },
-        env_vars = {
+        env_vars={
             "BEE_API_ADDR": ":1633",
             "BEE_DEBUG_API_ENABLE": "true",
             "BEE_P2P_ADDR": ":1634",
@@ -75,9 +78,9 @@ def deploy_bootnode(plan, config, reth_service, contract_addresses, key_artifact
     )
 
     bootnode = plan.add_service(
-        name = "bootnode",
-        config = bootnode_service_config,
-        description = "Bee bootnode for cluster bootstrapping",
+        name="bootnode",
+        config=bootnode_service_config,
+        description="Bee bootnode for cluster bootstrapping",
     )
 
     plan.print("✅ Bee bootnode deployed")
@@ -87,7 +90,9 @@ def deploy_bootnode(plan, config, reth_service, contract_addresses, key_artifact
     return bootnode
 
 
-def deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts, bootnode_underlay):
+def deploy_cluster(
+    plan, config, reth_service, contract_addresses, key_artifacts, bootnode_underlay
+):
     """
     Deploy Bee node cluster.
 
@@ -116,24 +121,27 @@ def deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts
         # Node service configuration
         # Mount keys to /tmp/mounted-keys and copy to writable location at startup
         node_config = ServiceConfig(
-            image = bee_image,
-            entrypoint = ["/bin/sh"],
-            cmd = ["-c", "mkdir -p /home/bee/.bee/keys && cp /tmp/mounted-keys/* /home/bee/.bee/keys/ && bee start"],
-            ports = {
+            image=bee_image,
+            entrypoint=["/bin/sh"],
+            cmd=[
+                "-c",
+                "mkdir -p /home/bee/.bee/keys && cp /tmp/mounted-keys/* /home/bee/.bee/keys/ && bee start",
+            ],
+            ports={
                 "api": PortSpec(
-                    number = 1633,
-                    transport_protocol = "TCP",
-                    application_protocol = "http",
+                    number=1633,
+                    transport_protocol="TCP",
+                    application_protocol="http",
                 ),
                 "p2p": PortSpec(
-                    number = 1634,
-                    transport_protocol = "TCP",
+                    number=1634,
+                    transport_protocol="TCP",
                 ),
             },
-            files = {
+            files={
                 "/tmp/mounted-keys": key_artifact,
             },
-            env_vars = {
+            env_vars={
                 "BEE_API_ADDR": ":1633",
                 "BEE_DEBUG_API_ENABLE": "true",
                 "BEE_P2P_ADDR": ":1634",
@@ -145,7 +153,9 @@ def deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts
                 "BEE_VERBOSITY": str(config.get("verbosity", 5)),
                 "BEE_NETWORK_ID": str(config.get("network_id", 0)),
                 "BEE_MAINNET": "false",
-                "BEE_SWAP_ENABLE": "true" if config.get("enable_swap", True) else "false",
+                "BEE_SWAP_ENABLE": "true"
+                if config.get("enable_swap", True)
+                else "false",
                 "BEE_STORAGE_INCENTIVES_ENABLE": "false",  # Disabled until contracts are deployed
                 "BEE_FULL_NODE": "true" if config.get("full_node", True) else "false",
                 "BEE_POSTAGE_STAMP_ADDRESS": contract_addresses["postage_stamp"],
@@ -162,9 +172,9 @@ def deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts
         )
 
         node_service = plan.add_service(
-            name = node_name,
-            config = node_config,
-            description = "Bee node {}".format(i),
+            name=node_name,
+            config=node_config,
+            description="Bee node {}".format(i),
         )
 
         bee_nodes.append(node_service)
@@ -172,6 +182,7 @@ def deploy_cluster(plan, config, reth_service, contract_addresses, key_artifacts
     plan.print("✅ Deployed {} Bee nodes".format(bee_count))
 
     return bee_nodes
+
 
 def extract_eth_address(plan, service_name):
     """
@@ -187,18 +198,15 @@ def extract_eth_address(plan, service_name):
 
     # Use Kurtosis HTTP request with extract to get ethereum address
     addresses_result = plan.request(
-        service_name = service_name,
-        recipe = GetHttpRequestRecipe(
-            port_id = "api",
-            endpoint = "/addresses",
-            extract = {
-                "ethereum": ".ethereum"
-            }
-        )
+        service_name=service_name,
+        recipe=GetHttpRequestRecipe(
+            port_id="api", endpoint="/addresses", extract={"ethereum": ".ethereum"}
+        ),
     )
 
     # Return the extracted runtime value (placeholder that will be resolved during execution)
     return addresses_result["extract.ethereum"]
+
 
 def extract_bootnode_underlay(plan, service_name):
     """
@@ -220,14 +228,14 @@ def extract_bootnode_underlay(plan, service_name):
     # 1. Start with "/ip4/" (IPv4 multiaddr)
     # 2. Don't contain "127.0.0.1" (not localhost)
     result = plan.request(
-        service_name = service_name,
-        recipe = GetHttpRequestRecipe(
-            port_id = "api",
-            endpoint = "/addresses",
-            extract = {
-                "underlay": ".underlay[] | select(startswith(\"/ip4/\") and (contains(\"127.0.0.1\") | not))"
-            }
-        )
+        service_name=service_name,
+        recipe=GetHttpRequestRecipe(
+            port_id="api",
+            endpoint="/addresses",
+            extract={
+                "underlay": '.underlay[] | select(startswith("/ip4/") and (contains("127.0.0.1") | not))'
+            },
+        ),
     )
 
     # Return the extracted runtime value (placeholder that will be resolved during execution)

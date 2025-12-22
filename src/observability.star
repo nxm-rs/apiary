@@ -27,6 +27,7 @@ for debugging (use `kurtosis port print`), but in production only Grafana
 should be exposed.
 """
 
+
 def deploy_loki(plan):
     """
     Deploy Loki for log aggregation.
@@ -80,33 +81,23 @@ limits_config:
 
     # Upload Loki config as artifact
     loki_config_artifact = plan.render_templates(
-        name = "loki-config",
-        config = {
-            "loki.yaml": struct(
-                template = loki_config,
-                data = {}
-            )
-        }
+        name="loki-config", config={"loki.yaml": struct(template=loki_config, data={})}
     )
 
     # Deploy Loki service
     loki_service = plan.add_service(
-        name = "loki",
-        config = ServiceConfig(
-            image = "grafana/loki:latest",
-            ports = {
+        name="loki",
+        config=ServiceConfig(
+            image="grafana/loki:latest",
+            ports={
                 "http": PortSpec(
-                    number = 3100,
-                    transport_protocol = "TCP",
-                    application_protocol = "http"
+                    number=3100, transport_protocol="TCP", application_protocol="http"
                 )
             },
-            files = {
-                "/etc/loki": loki_config_artifact
-            },
-            cmd = ["-config.file=/etc/loki/loki.yaml"]
+            files={"/etc/loki": loki_config_artifact},
+            cmd=["-config.file=/etc/loki/loki.yaml"],
         ),
-        description = "Loki log aggregation system"
+        description="Loki log aggregation system",
     )
 
     plan.print("✅ Loki deployed at http://loki:3100")
@@ -160,35 +151,26 @@ scrape_configs:
 
     # Upload Promtail config as artifact
     promtail_config_artifact = plan.render_templates(
-        name = "promtail-config",
-        config = {
-            "promtail.yaml": struct(
-                template = promtail_config,
-                data = {}
-            )
-        }
+        name="promtail-config",
+        config={"promtail.yaml": struct(template=promtail_config, data={})},
     )
 
     # Deploy Promtail service
     # Note: Promtail is deployed with minimal config for demonstration
     # In production, it would collect logs from Docker containers
     promtail_service = plan.add_service(
-        name = "promtail",
-        config = ServiceConfig(
-            image = "grafana/promtail:latest",
-            ports = {
+        name="promtail",
+        config=ServiceConfig(
+            image="grafana/promtail:latest",
+            ports={
                 "http": PortSpec(
-                    number = 9080,
-                    transport_protocol = "TCP",
-                    application_protocol = "http"
+                    number=9080, transport_protocol="TCP", application_protocol="http"
                 )
             },
-            files = {
-                "/etc/promtail": promtail_config_artifact
-            },
-            cmd = ["-config.file=/etc/promtail/promtail.yaml"]
+            files={"/etc/promtail": promtail_config_artifact},
+            cmd=["-config.file=/etc/promtail/promtail.yaml"],
         ),
-        description = "Promtail log collection agent"
+        description="Promtail log collection agent",
     )
 
     plan.print("✅ Promtail deployed at http://promtail:9080")
@@ -267,43 +249,36 @@ scrape_configs:
           node_index: '{index}'
     metrics_path: '/metrics'
 
-""".format(index=i)
+""".format(
+            index=i
+        )
 
     # Upload Prometheus config as artifact
     config_artifact = plan.render_templates(
-        name = "prometheus-config",
-        config = {
-            "prometheus.yml": struct(
-                template = prometheus_config,
-                data = {}
-            )
-        }
+        name="prometheus-config",
+        config={"prometheus.yml": struct(template=prometheus_config, data={})},
     )
 
     # Deploy Prometheus service
     prometheus_service = plan.add_service(
-        name = "prometheus",
-        config = ServiceConfig(
-            image = "prom/prometheus:latest",
-            ports = {
+        name="prometheus",
+        config=ServiceConfig(
+            image="prom/prometheus:latest",
+            ports={
                 "http": PortSpec(
-                    number = 9090,
-                    transport_protocol = "TCP",
-                    application_protocol = "http"
+                    number=9090, transport_protocol="TCP", application_protocol="http"
                 )
             },
-            files = {
-                "/etc/prometheus": config_artifact
-            },
-            cmd = [
+            files={"/etc/prometheus": config_artifact},
+            cmd=[
                 "--config.file=/etc/prometheus/prometheus.yml",
                 "--storage.tsdb.path=/prometheus",
                 "--web.console.libraries=/usr/share/prometheus/console_libraries",
                 "--web.console.templates=/usr/share/prometheus/consoles",
-                "--web.enable-lifecycle"
-            ]
+                "--web.enable-lifecycle",
+            ],
         ),
-        description = "Prometheus metrics collection and storage"
+        description="Prometheus metrics collection and storage",
     )
 
     plan.print("✅ Prometheus deployed at http://prometheus:9090")
@@ -335,8 +310,7 @@ def deploy_grafana(plan, prometheus_service, loki_service):
     # Upload static Grafana datasource configuration
     # Note: Using static file to avoid template parsing issues
     datasource_artifact = plan.upload_files(
-        src = "./grafana-datasources.yml",
-        name = "grafana-datasources"
+        src="./grafana-datasources.yml", name="grafana-datasources"
     )
 
     # NOTE: Dashboard provisioning is skipped for now to avoid template parsing issues.
@@ -345,29 +319,25 @@ def deploy_grafana(plan, prometheus_service, loki_service):
 
     # Deploy Grafana service
     grafana_service = plan.add_service(
-        name = "grafana",
-        config = ServiceConfig(
-            image = "grafana/grafana:latest",
-            ports = {
+        name="grafana",
+        config=ServiceConfig(
+            image="grafana/grafana:latest",
+            ports={
                 "http": PortSpec(
-                    number = 3000,
-                    transport_protocol = "TCP",
-                    application_protocol = "http"
+                    number=3000, transport_protocol="TCP", application_protocol="http"
                 )
             },
-            files = {
-                "/etc/grafana/provisioning/datasources": datasource_artifact
-            },
-            env_vars = {
+            files={"/etc/grafana/provisioning/datasources": datasource_artifact},
+            env_vars={
                 "GF_AUTH_ANONYMOUS_ENABLED": "true",
                 "GF_AUTH_ANONYMOUS_ORG_ROLE": "Admin",
                 "GF_AUTH_DISABLE_LOGIN_FORM": "true",
                 "GF_SECURITY_ADMIN_PASSWORD": "admin",
                 "GF_SECURITY_ADMIN_USER": "admin",
-                "GF_USERS_ALLOW_SIGN_UP": "false"
-            }
+                "GF_USERS_ALLOW_SIGN_UP": "false",
+            },
         ),
-        description = "Grafana metrics and logs visualization"
+        description="Grafana metrics and logs visualization",
     )
 
     plan.print("✅ Grafana deployed at http://grafana:3000")
@@ -430,15 +400,12 @@ def deploy_observability_stack(plan, config):
 
     # Wait for Loki to be ready
     plan.wait(
-        service_name = "loki",
-        recipe = GetHttpRequestRecipe(
-            port_id = "http",
-            endpoint = "/ready"
-        ),
-        field = "code",
-        assertion = "==",
-        target_value = 200,
-        timeout = "30s"
+        service_name="loki",
+        recipe=GetHttpRequestRecipe(port_id="http", endpoint="/ready"),
+        field="code",
+        assertion="==",
+        target_value=200,
+        timeout="30s",
     )
     plan.print("   ✅ Loki is ready")
     plan.print("")
@@ -453,15 +420,12 @@ def deploy_observability_stack(plan, config):
 
     # Wait for Prometheus to be ready
     plan.wait(
-        service_name = "prometheus",
-        recipe = GetHttpRequestRecipe(
-            port_id = "http",
-            endpoint = "/-/ready"
-        ),
-        field = "code",
-        assertion = "==",
-        target_value = 200,
-        timeout = "30s"
+        service_name="prometheus",
+        recipe=GetHttpRequestRecipe(port_id="http", endpoint="/-/ready"),
+        field="code",
+        assertion="==",
+        target_value=200,
+        timeout="30s",
     )
     plan.print("   ✅ Prometheus is ready")
     plan.print("")
@@ -472,15 +436,12 @@ def deploy_observability_stack(plan, config):
 
     # Wait for Grafana to be ready
     plan.wait(
-        service_name = "grafana",
-        recipe = GetHttpRequestRecipe(
-            port_id = "http",
-            endpoint = "/api/health"
-        ),
-        field = "code",
-        assertion = "==",
-        target_value = 200,
-        timeout = "60s"
+        service_name="grafana",
+        recipe=GetHttpRequestRecipe(port_id="http", endpoint="/api/health"),
+        field="code",
+        assertion="==",
+        target_value=200,
+        timeout="60s",
     )
     plan.print("   ✅ Grafana is ready")
     plan.print("")
@@ -510,5 +471,5 @@ def deploy_observability_stack(plan, config):
         "prometheus": prometheus_service,
         "loki": loki_service,
         "promtail": promtail_service,
-        "grafana": grafana_service
+        "grafana": grafana_service,
     }
