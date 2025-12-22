@@ -155,23 +155,21 @@ kurtosis clean -a
 
 ## Why Kurtosis?
 
-[Beekeeper](https://github.com/ethersphere/beekeeper) exists and it's fine. But:
+[Beekeeper](https://github.com/ethersphere/beekeeper) exists and it's fine. But have you tried *not* running Kubernetes locally?
 
 | Aspect | Beekeeper | Apiary |
 |--------|-----------|--------|
 | Backend | Kubernetes only | Docker or Kubernetes |
-| Setup Time | ~5 minutes (K8s startup) | ~1 minute (Docker) |
-| Resource Usage | Higher (K8s overhead) | Lower (direct containers) |
-| Configuration | Static YAML | Programmable Starlark |
+| Setup Time | K8s startup time | However fast Docker starts |
+| Configuration | YAML files | Programmable Starlark |
 | Local Dev | Requires K3s/K8s | Works with plain Docker |
 
 ## Why Reth?
 
-1. **Faster sync** - Rust is fast
-2. **Lower resource usage** - ~50% less memory than Geth
-3. **Better metrics** - More detailed Prometheus metrics
-4. **Simpler dev mode** - No consensus layer needed
-5. **Modern codebase** - Written this decade
+1. **It's Rust** - You know why
+2. **Dev mode is nice** - No consensus layer shenanigans
+3. **Prometheus metrics** - For when you want to stare at dashboards
+4. **Modern codebase** - Written this decade
 
 ## Etymology
 
