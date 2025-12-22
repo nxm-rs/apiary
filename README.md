@@ -1,5 +1,8 @@
 # apiary
 
+[![CI](https://github.com/nxm-rs/apiary/actions/workflows/ci.yml/badge.svg)](https://github.com/nxm-rs/apiary/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+
 **The hive. The enclave. Where Swarm bees live, work, and get stress-tested.**
 
 A Kurtosis package that spins up a complete Ethereum Swarm environment in seconds. Reth, Bee nodes, contracts, and an apiarist ready to poke everything.
