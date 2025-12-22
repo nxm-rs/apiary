@@ -1,0 +1,5 @@
+# Kurtosis generated files
+.kurtosis/
+
+# Local test configurations
+network_params_local.json

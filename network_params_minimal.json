@@ -1,0 +1,11 @@
+{
+  "bee_count": 2,
+  "bee_image": "ethersphere/bee:latest",
+  "reth_image": "ghcr.io/paradigmxyz/reth:latest",
+  "network_id": 0,
+  "enable_swap": false,
+  "enable_debug_api": true,
+  "full_node": false,
+  "verbosity": 3,
+  "checks_to_run": []
+}
