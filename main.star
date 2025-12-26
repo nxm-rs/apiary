@@ -27,7 +27,7 @@ apiarist = import_module("./src/apiarist.star")
 
 # Default configuration
 DEFAULT_CONFIG = {
-    "bee_count": 3,
+    "bee_count": 4,  # Minimum 4 for kademlia depth > 0 (LowWaterMark=3)
     "bee_image": "ethersphere/bee:latest",
     "reth_image": "ghcr.io/paradigmxyz/reth:latest",
     "network_id": 0,
