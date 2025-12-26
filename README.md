@@ -18,7 +18,7 @@ That's it. You now have:
 - A bootnode and 3 Bee workers
 - Smart contracts deployed and ready
 - Apiarist standing by to torture-test everything
-- Observability stack (Prometheus, Grafana, Loki)
+- Observability stack (Prometheus, Grafana, Tempo for distributed tracing)
 
 ## Configuration
 
@@ -26,8 +26,8 @@ That's it. You now have:
 # Use a configuration file
 kurtosis run github.com/nxm-rs/apiary --args-file network_params.json
 
-# Or inline JSON
-kurtosis run github.com/nxm-rs/apiary --args '{"bee_count": 5, "verbosity": 3}'
+# Or inline JSON (positional argument after package path)
+kurtosis run github.com/nxm-rs/apiary '{"bee_count": 5, "verbosity": 3}'
 
 # Run locally
 kurtosis run .
@@ -45,9 +45,53 @@ kurtosis run .
 | `full_node` | bool | true | Full nodes vs light nodes |
 | `verbosity` | int | 5 | Log verbosity (0-5) |
 | `enable_observability` | bool | true | Deploy Prometheus/Grafana stack |
-| `checks_to_run` | list | `["pingpong"]` | Tests to run |
+| `checks_to_run` | list | `["pingpong", "peercount", "kademlia", "fullconnectivity"]` | Tests to run |
 | `apiarist_image` | string | `ghcr.io/nxm-rs/apiarist:latest` | Apiarist Docker image |
 | `check_timeout` | string | `10m` | Max time for all checks |
+
+## Integration Tests
+
+Apiary runs integration tests via [Apiarist](https://github.com/nxm-rs/apiarist), a Rust-based testing tool that runs *inside* the enclave.
+
+### Available Checks
+
+**P0 - Core Protocol (default):**
+| Check | Description |
+|-------|-------------|
+| `pingpong` | Peer connectivity and RTT measurement |
+| `peercount` | Validate minimum peer counts |
+| `kademlia` | DHT topology validation (depth, bins) |
+| `fullconnectivity` | Full mesh connectivity test |
+
+**P1 - Data Operations (coming soon):**
+- `smoke`, `pushsync`, `retrieval`, `fileretrieval`
+
+### Running Specific Checks
+
+```bash
+# Run only pingpong
+kurtosis run github.com/nxm-rs/apiary '{"checks_to_run": ["pingpong"]}'
+
+# Run all P0 checks (default)
+kurtosis run github.com/nxm-rs/apiary
+
+# Skip checks entirely
+kurtosis run github.com/nxm-rs/apiary '{"checks_to_run": []}'
+```
+
+### Monitoring Test Progress
+
+```bash
+# View apiarist logs
+kurtosis service logs <enclave> apiarist -f
+
+# Check status API
+PORT=$(kurtosis port print <enclave> apiarist api | cut -d':' -f2)
+curl http://localhost:$PORT/status
+
+# View Prometheus metrics
+curl http://localhost:$PORT/metrics
+```
 
 ### Example Configurations
 
@@ -98,9 +142,22 @@ The testing service:
 - **Health**: `http://apiarist:8080/health`
 
 ### Observability Stack
-- **Grafana**: `http://grafana:3000` (admin/admin)
-- **Prometheus**: `http://prometheus:9090`
-- **Loki**: `http://loki:3100`
+- **Grafana**: `http://grafana:3000` (anonymous admin access)
+- **Prometheus**: `http://prometheus:9090` (metrics)
+- **Tempo**: `http://tempo:3200` (distributed tracing)
+
+### Logs
+
+Kurtosis doesn't allow Docker socket mounting, so in-enclave log collection is not possible. Access logs via:
+
+```bash
+# Kurtosis native logs
+kurtosis service logs <enclave> bootnode
+kurtosis service logs <enclave> bee-0 -f
+
+# Or run grafloki before deployment for external Loki
+kurtosis grafloki start
+```
 
 ## Architecture
 
@@ -115,15 +172,15 @@ The testing service:
   |                |        |   +------+-------+                       |
   |  Grafana <-----+--------+          |                               |
   |  Prometheus    |        |          | RPC                           |
-  |  Loki          |        |          v                               |
-  |  Promtail      |        |   +--------------+                       |
-  +----------------+        |   |   Bootnode   | <-------------+       |
-                            |   +------+-------+               |       |
-                            |          | P2P                   |       |
-                            |          v                       |       |
-                            |   +------+------+--------+       |       |
-                            |   |             |        |       |       |
-                            |   v             v        v       |       |
+  |  Tempo         |        |          v                               |
+  |   (tracing)    |        |   +--------------+                       |
+  +-------^--------+        |   |   Bootnode   | <-------------+       |
+          |                 |   +------+-------+               |       |
+          | traces                     | P2P                   |       |
+          |                 |          v                       |       |
+          |                 |   +------+------+--------+       |       |
+          |                 |   |             |        |       |       |
+          +-----------------+   v             v        v       |       |
                             | +-----+     +-----+   +-----+    |       |
                             | |bee-0|     |bee-1|   |bee-2|    |       |
                             | +-----+     +-----+   +-----+    |       |
@@ -184,6 +241,7 @@ An *apiary* is where bees live. This is where your Bee nodes live. The metaphor 
 apiary/
 +-- kurtosis.yml              # Package metadata
 +-- main.star                 # Entry point
++-- Makefile                  # Development helpers
 +-- network_params*.json      # Config examples
 +-- src/
     +-- reth.star             # Ethereum client
@@ -194,6 +252,33 @@ apiary/
     +-- observability.star    # Grafana/Prometheus
     +-- keygen.star           # Key generation
 ```
+
+### Local Development with Apiarist
+
+Use locally-built apiarist without publishing Docker images:
+
+```bash
+# Build local apiarist and run full test suite
+make run-local
+
+# Run with minimal config (faster iteration)
+make build-apiarist  # Build apiarist:local
+kurtosis run . --args-file network_params_local.json
+
+# Monitor and debug
+make logs      # Follow apiarist logs
+make status    # Check test status
+make results   # Get full test results
+make metrics   # View Prometheus metrics
+
+# Cleanup
+make clean     # Remove enclave
+```
+
+Available configurations:
+- `network_params.json` - Full setup (3 nodes, observability, all P0 checks)
+- `network_params_minimal.json` - Minimal (2 light nodes, no observability)
+- `network_params_local.json` - Local dev (2 nodes, uses apiarist:local image)
 
 ## License
 
