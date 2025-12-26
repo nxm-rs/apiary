@@ -7,5 +7,6 @@
   "enable_debug_api": true,
   "full_node": false,
   "verbosity": 3,
-  "checks_to_run": []
+  "enable_observability": false,
+  "checks_to_run": ["pingpong"]
 }

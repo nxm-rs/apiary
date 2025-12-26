@@ -7,5 +7,5 @@
   "enable_debug_api": true,
   "full_node": true,
   "verbosity": 5,
-  "checks_to_run": ["pingpong"]
+  "checks_to_run": ["pingpong", "peercount", "kademlia", "fullconnectivity"]
 }

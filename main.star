@@ -8,12 +8,12 @@ This package deploys a complete Swarm Bee testing environment including:
 - Bee bootnode
 - Bee nodes cluster
 - Apiarist testing service
-- Optional observability stack (Prometheus, Grafana, Loki)
+- Optional observability stack (Prometheus, Grafana, Tempo)
 
 Usage:
     kurtosis run github.com/nxm-rs/apiary
     kurtosis run github.com/nxm-rs/apiary --args-file network_params.json
-    kurtosis run . --args '{"bee_count": 5, "checks_to_run": ["pingpong"]}'
+    kurtosis run . '{"bee_count": 5, "checks_to_run": ["pingpong"]}'
 """
 
 # Import service modules
@@ -36,7 +36,8 @@ DEFAULT_CONFIG = {
     "full_node": True,
     "verbosity": 5,
     "enable_observability": True,  # Enabled - deploys Prometheus and Grafana
-    "checks_to_run": ["pingpong"],
+    # P0 checks: Core protocol validation
+    "checks_to_run": ["pingpong", "peercount", "kademlia", "fullconnectivity"],
     "apiarist_image": "ghcr.io/nxm-rs/apiarist:latest",  # Apiarist Docker image
     "check_timeout": "10m",  # Maximum time for all checks
 }
@@ -195,8 +196,7 @@ def run(plan, args={}):
         plan.print("  Observability Stack:")
         plan.print("     - Grafana:       http://grafana:3000 (admin/admin) [PUBLIC]")
         plan.print("     - Prometheus:    http://prometheus:9090 [internal]")
-        plan.print("     - Loki:          http://loki:3100 [internal]")
-        plan.print("     - Promtail:      http://promtail:9080 [internal]")
+        plan.print("     - Tempo:         http://tempo:3200 [internal]")
         plan.print("")
     plan.print("  Reth:            reth-swap")
     plan.print("     - HTTP RPC:      http://reth-swap:8545")
@@ -216,8 +216,11 @@ def run(plan, args={}):
     plan.print("     - Results:       http://apiarist:8080/results")
     plan.print("")
     plan.print("Test Results:")
-    status = "PASSED" if test_results.get("passed", False) else "FAILED"
-    plan.print("  {} checks: {}".format(status, ", ".join(config["checks_to_run"])))
+    plan.print("  Checks run: {}".format(", ".join(config["checks_to_run"])))
+    plan.print("  Passed: {} | Failed: {}".format(
+        test_results.get("checks_passed", "?"),
+        test_results.get("checks_failed", "?")
+    ))
     plan.print("")
     plan.print("Quick Commands:")
     plan.print("  kurtosis service inspect <enclave> reth-swap")
