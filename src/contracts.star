@@ -95,7 +95,8 @@ echo "$DEPLOY_OUTPUT" >&2
 # Format: "ContractName deployed at: 0x..."
 TEST_TOKEN=$(echo "$DEPLOY_OUTPUT" | grep "TestToken deployed at:" | sed 's/.*: //')
 POSTAGE_STAMP=$(echo "$DEPLOY_OUTPUT" | grep "PostageStamp deployed at:" | sed 's/.*: //')
-PRICE_ORACLE=$(echo "$DEPLOY_OUTPUT" | grep "PriceOracle deployed at:" | sed 's/.*: //')
+STORAGE_PRICE_ORACLE=$(echo "$DEPLOY_OUTPUT" | grep "StoragePriceOracle deployed at:" | sed 's/.*: //')
+SWAP_PRICE_ORACLE=$(echo "$DEPLOY_OUTPUT" | grep "SwapPriceOracle deployed at:" | sed 's/.*: //')
 STAKE_REGISTRY=$(echo "$DEPLOY_OUTPUT" | grep "StakeRegistry deployed at:" | sed 's/.*: //')
 REDISTRIBUTION=$(echo "$DEPLOY_OUTPUT" | grep "Redistribution deployed at:" | sed 's/.*: //')
 SWAP_FACTORY=$(echo "$DEPLOY_OUTPUT" | grep "SimpleSwapFactory deployed at:" | sed 's/.*: //')
@@ -109,7 +110,8 @@ echo "========================================" >&2
 echo "CONTRACT_ADDRESSES_START" >&2
 echo "TestToken=$TEST_TOKEN" >&2
 echo "PostageStamp=$POSTAGE_STAMP" >&2
-echo "PriceOracle=$PRICE_ORACLE" >&2
+echo "StoragePriceOracle=$STORAGE_PRICE_ORACLE" >&2
+echo "SwapPriceOracle=$SWAP_PRICE_ORACLE" >&2
 echo "StakeRegistry=$STAKE_REGISTRY" >&2
 echo "Redistribution=$REDISTRIBUTION" >&2
 echo "SimpleSwapFactory=$SWAP_FACTORY" >&2
@@ -119,11 +121,15 @@ echo "" >&2
 echo "Deployer account has BZZ tokens for funding Bee nodes" >&2
 echo "Deployer: $DEPLOYER_ADDRESS" >&2
 echo "BZZ Token: $TEST_TOKEN" >&2
+echo "" >&2
+echo "For Bee node configuration:" >&2
+echo "  BEE_PRICE_ORACLE_ADDRESS: $SWAP_PRICE_ORACLE" >&2
 
 # Write each address to a separate file for easy extraction
 echo -n "$TEST_TOKEN" > /tmp/addr_test_token
 echo -n "$POSTAGE_STAMP" > /tmp/addr_postage_stamp
-echo -n "$PRICE_ORACLE" > /tmp/addr_price_oracle
+echo -n "$STORAGE_PRICE_ORACLE" > /tmp/addr_storage_price_oracle
+echo -n "$SWAP_PRICE_ORACLE" > /tmp/addr_swap_price_oracle
 echo -n "$STAKE_REGISTRY" > /tmp/addr_stake_registry
 echo -n "$REDISTRIBUTION" > /tmp/addr_redistribution
 echo -n "$SWAP_FACTORY" > /tmp/addr_swap_factory
@@ -182,9 +188,13 @@ tail -f /dev/null
         service_name="contract-deployer",
         recipe=ExecRecipe(command=["cat", "/tmp/addr_postage_stamp"]),
     )
-    price_oracle_result = plan.exec(
+    storage_price_oracle_result = plan.exec(
         service_name="contract-deployer",
-        recipe=ExecRecipe(command=["cat", "/tmp/addr_price_oracle"]),
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_storage_price_oracle"]),
+    )
+    swap_price_oracle_result = plan.exec(
+        service_name="contract-deployer",
+        recipe=ExecRecipe(command=["cat", "/tmp/addr_swap_price_oracle"]),
     )
     stake_registry_result = plan.exec(
         service_name="contract-deployer",
@@ -200,21 +210,26 @@ tail -f /dev/null
     )
 
     # Build contract addresses dict from actual deployment results
+    # Note: "price_oracle" uses SwapPriceOracle for BEE_PRICE_ORACLE_ADDRESS
     contract_addresses = {
         "test_token": test_token_result["output"],
         "postage_stamp": postage_stamp_result["output"],
-        "price_oracle": price_oracle_result["output"],
+        "storage_price_oracle": storage_price_oracle_result["output"],
+        "price_oracle": swap_price_oracle_result["output"],  # Bee nodes use SwapPriceOracle
         "staking": stake_registry_result["output"],
         "redistribution": redistribution_result["output"],
         "swap_factory": swap_factory_result["output"],
     }
 
     plan.print("Smart contracts deployed successfully")
-    plan.print("   TestToken:       {}".format(contract_addresses["test_token"]))
-    plan.print("   PostageStamp:    {}".format(contract_addresses["postage_stamp"]))
-    plan.print("   PriceOracle:     {}".format(contract_addresses["price_oracle"]))
-    plan.print("   StakeRegistry:   {}".format(contract_addresses["staking"]))
-    plan.print("   Redistribution:  {}".format(contract_addresses["redistribution"]))
-    plan.print("   SwapFactory:     {}".format(contract_addresses["swap_factory"]))
+    plan.print("   TestToken:           {}".format(contract_addresses["test_token"]))
+    plan.print("   PostageStamp:        {}".format(contract_addresses["postage_stamp"]))
+    plan.print("   StoragePriceOracle:  {}".format(contract_addresses["storage_price_oracle"]))
+    plan.print("   SwapPriceOracle:     {}".format(contract_addresses["price_oracle"]))
+    plan.print("   StakeRegistry:       {}".format(contract_addresses["staking"]))
+    plan.print("   Redistribution:      {}".format(contract_addresses["redistribution"]))
+    plan.print("   SwapFactory:         {}".format(contract_addresses["swap_factory"]))
+    plan.print("")
+    plan.print("   BEE_PRICE_ORACLE_ADDRESS: {}".format(contract_addresses["price_oracle"]))
 
     return contract_addresses
