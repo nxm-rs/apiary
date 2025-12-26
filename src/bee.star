@@ -74,6 +74,10 @@ def deploy_bootnode(plan, config, reth_service, contract_addresses, key_artifact
             "BEE_BLOCK_TIME": "1",
             "BEE_ALLOW_PRIVATE_CIDRS": "true",
             "BEE_CORS_ALLOWED_ORIGINS": "*",
+            # Distributed tracing - sends traces to Tempo
+            "BEE_TRACING_ENABLE": "true" if config.get("enable_observability", True) else "false",
+            "BEE_TRACING_ENDPOINT": "tempo:6831",
+            "BEE_TRACING_SERVICE_NAME": "bootnode",
         },
     )
 
@@ -168,6 +172,10 @@ def deploy_cluster(
                 "BEE_BLOCK_TIME": "1",
                 "BEE_ALLOW_PRIVATE_CIDRS": "true",
                 "BEE_CORS_ALLOWED_ORIGINS": "*",
+                # Distributed tracing - sends traces to Tempo
+                "BEE_TRACING_ENABLE": "true" if config.get("enable_observability", True) else "false",
+                "BEE_TRACING_ENDPOINT": "tempo:6831",
+                "BEE_TRACING_SERVICE_NAME": node_name,
             },
         )
 

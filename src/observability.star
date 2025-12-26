@@ -1,7 +1,7 @@
 """
 Observability Stack Module
 
-Deploys Prometheus, Grafana, and Loki for comprehensive monitoring and logging.
+Deploys Prometheus, Grafana, and Tempo for comprehensive monitoring and tracing.
 
 Architecture:
 - EARLY DEPLOYMENT: Deployed before monitored services exist
@@ -12,170 +12,149 @@ Architecture:
 Data Flow:
 1. Bee nodes & Reth → expose /metrics endpoints
 2. Prometheus → scrapes metrics from all services (via DNS)
-3. Promtail → pushes logs to Loki (internal)
-4. Grafana → queries Prometheus & Loki (internal)
+3. Bee nodes → send traces to Tempo (via Jaeger UDP protocol)
+4. Grafana → queries Prometheus & Tempo (internal)
 5. User → accesses Grafana UI (http://grafana:3000)
 
 Exposure Model:
 - Grafana (3000): PUBLIC - Main UI for users
 - Prometheus (9090): INTERNAL - Queried by Grafana only
-- Loki (3100): INTERNAL - Queried by Grafana only
-- Promtail (9080): INTERNAL - Pushes to Loki only
+- Tempo (3200): INTERNAL - Queried by Grafana only
+- Tempo (6831/UDP): INTERNAL - Receives traces from Bee nodes
 
-Note: In Kurtosis, all ports are technically accessible via port forwarding
-for debugging (use `kurtosis port print`), but in production only Grafana
-should be exposed.
+Note on Logging:
+Kurtosis does not allow Docker socket mounting, so in-enclave log collection
+is not possible. Use `kurtosis service logs <enclave> <service>` for log access,
+or run `kurtosis grafloki start` before deployment for external Loki integration.
 """
 
 
-def deploy_loki(plan):
+def deploy_tempo(plan):
     """
-    Deploy Loki for log aggregation.
+    Deploy Tempo for distributed tracing.
+
+    Tempo receives traces from Bee nodes via the Jaeger UDP protocol (port 6831)
+    and provides a query API for Grafana.
 
     Args:
         plan: Kurtosis plan object
 
     Returns:
-        Loki service object
+        Tempo service object
     """
 
-    plan.print("📦 Deploying Loki (log aggregation)...")
+    plan.print("Deploying Tempo (distributed tracing)...")
 
-    # Loki configuration (minimal working config for log aggregation)
-    loki_config = """
-auth_enabled: false
-
+    # Tempo configuration with Jaeger receiver for Bee nodes
+    tempo_config = """
 server:
-  http_listen_port: 3100
-  grpc_listen_port: 9096
+  http_listen_port: 3200
 
-common:
-  path_prefix: /loki
+distributor:
+  receivers:
+    jaeger:
+      protocols:
+        thrift_compact:
+          endpoint: 0.0.0.0:6831
+        thrift_binary:
+          endpoint: 0.0.0.0:6832
+        thrift_http:
+          endpoint: 0.0.0.0:14268
+        grpc:
+          endpoint: 0.0.0.0:14250
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+ingester:
+  trace_idle_period: 10s
+  max_block_bytes: 1_000_000
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    compaction_window: 1h
+    max_block_bytes: 100_000_000
+    block_retention: 1h
+    compacted_block_retention: 10m
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /tmp/tempo/blocks
+    wal:
+      path: /tmp/tempo/wal
+
+metrics_generator:
+  registry:
+    external_labels:
+      source: tempo
+      cluster: swarm-kurtosis
   storage:
-    filesystem:
-      chunks_directory: /loki/chunks
-      rules_directory: /loki/rules
-  replication_factor: 1
-  ring:
-    instance_addr: 127.0.0.1
-    kvstore:
-      store: inmemory
+    path: /tmp/tempo/generator/wal
+    remote_write:
+      - url: http://prometheus:9090/api/v1/write
+        send_exemplars: true
+  processor:
+    local_blocks:
+      flush_to_storage: true
+    service_graphs:
+      dimensions:
+        - service.name
+    span_metrics:
+      dimensions:
+        - service.name
 
-schema_config:
-  configs:
-    - from: 2020-10-24
-      store: tsdb
-      object_store: filesystem
-      schema: v13
-      index:
-        prefix: index_
-        period: 24h
-
-limits_config:
-  allow_structured_metadata: false
-  reject_old_samples: true
-  reject_old_samples_max_age: 168h
-  ingestion_rate_mb: 16
-  ingestion_burst_size_mb: 32
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [local-blocks, service-graphs, span-metrics]
 """
 
-    # Upload Loki config as artifact
-    loki_config_artifact = plan.render_templates(
-        name="loki-config", config={"loki.yaml": struct(template=loki_config, data={})}
+    # Upload Tempo config as artifact
+    tempo_config_artifact = plan.render_templates(
+        name="tempo-config", config={"tempo.yaml": struct(template=tempo_config, data={})}
     )
 
-    # Deploy Loki service
-    loki_service = plan.add_service(
-        name="loki",
+    # Deploy Tempo service
+    tempo_service = plan.add_service(
+        name="tempo",
         config=ServiceConfig(
-            image="grafana/loki:latest",
+            image="grafana/tempo:latest",
             ports={
                 "http": PortSpec(
-                    number=3100, transport_protocol="TCP", application_protocol="http"
-                )
+                    number=3200, transport_protocol="TCP", application_protocol="http"
+                ),
+                "jaeger-compact": PortSpec(
+                    number=6831, transport_protocol="UDP"
+                ),
+                "jaeger-binary": PortSpec(
+                    number=6832, transport_protocol="UDP"
+                ),
+                "jaeger-http": PortSpec(
+                    number=14268, transport_protocol="TCP", application_protocol="http"
+                ),
+                "otlp-grpc": PortSpec(
+                    number=4317, transport_protocol="TCP"
+                ),
+                "otlp-http": PortSpec(
+                    number=4318, transport_protocol="TCP", application_protocol="http"
+                ),
             },
-            files={"/etc/loki": loki_config_artifact},
-            cmd=["-config.file=/etc/loki/loki.yaml"],
+            files={"/etc/tempo": tempo_config_artifact},
+            cmd=["-config.file=/etc/tempo/tempo.yaml"],
         ),
-        description="Loki log aggregation system",
+        description="Tempo distributed tracing backend",
     )
 
-    plan.print("✅ Loki deployed at http://loki:3100")
+    plan.print("   Tempo deployed at http://tempo:3200")
+    plan.print("   Jaeger receiver: tempo:6831 (UDP compact thrift)")
 
-    return loki_service
-
-
-def deploy_promtail(plan, loki_service):
-    """
-    Deploy Promtail to collect logs from all containers and ship to Loki.
-
-    Promtail uses Docker's internal log paths to scrape logs from all services
-    in the enclave.
-
-    Args:
-        plan: Kurtosis plan object
-        loki_service: Deployed Loki service
-
-    Returns:
-        Promtail service object
-    """
-
-    plan.print("📦 Deploying Promtail (log collector)...")
-
-    # Promtail configuration
-    # NOTE: This is a minimal configuration. In a full deployment, Promtail would
-    # need access to Docker socket or log files to collect container logs.
-    # For Kurtosis, consider using syslog forwarding or docker logging drivers.
-    promtail_config = """
-server:
-  http_listen_port: 9080
-  grpc_listen_port: 0
-
-positions:
-  filename: /tmp/positions.yaml
-
-clients:
-  - url: http://loki:3100/loki/api/v1/push
-
-scrape_configs:
-  # Minimal configuration - ready for extension
-  # To collect logs, configure Docker logging driver or mount log paths
-  - job_name: promtail-logs
-    static_configs:
-      - targets:
-          - localhost
-        labels:
-          job: promtail
-          component: log-collector
-"""
-
-    # Upload Promtail config as artifact
-    promtail_config_artifact = plan.render_templates(
-        name="promtail-config",
-        config={"promtail.yaml": struct(template=promtail_config, data={})},
-    )
-
-    # Deploy Promtail service
-    # Note: Promtail is deployed with minimal config for demonstration
-    # In production, it would collect logs from Docker containers
-    promtail_service = plan.add_service(
-        name="promtail",
-        config=ServiceConfig(
-            image="grafana/promtail:latest",
-            ports={
-                "http": PortSpec(
-                    number=9080, transport_protocol="TCP", application_protocol="http"
-                )
-            },
-            files={"/etc/promtail": promtail_config_artifact},
-            cmd=["-config.file=/etc/promtail/promtail.yaml"],
-        ),
-        description="Promtail log collection agent",
-    )
-
-    plan.print("✅ Promtail deployed at http://promtail:9080")
-
-    return promtail_service
+    return tempo_service
 
 
 def deploy_prometheus(plan, config):
@@ -253,6 +232,19 @@ scrape_configs:
             index=i
         )
 
+    # Add Apiarist scrape config (DNS forward reference)
+    prometheus_config += """  # Apiarist testing service (DNS forward reference)
+  - job_name: 'apiarist'
+    static_configs:
+      - targets: ['apiarist:8080']
+        labels:
+          service: 'apiarist'
+          type: 'testing'
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+"""
+
     # Upload Prometheus config as artifact
     config_artifact = plan.render_templates(
         name="prometheus-config",
@@ -287,35 +279,33 @@ scrape_configs:
     plan.print("     - Bootnode: bootnode:1633/metrics")
     for i in range(bee_count):
         plan.print("     - bee-{}: bee-{}:1633/metrics".format(i, i))
+    plan.print("     - Apiarist: apiarist:8080/metrics")
     plan.print("   Note: Targets will show as 'down' until services start")
 
     return prometheus_service
 
 
-def deploy_grafana(plan, prometheus_service, loki_service):
+def deploy_grafana(plan, prometheus_service, tempo_service):
     """
-    Deploy Grafana with pre-configured Prometheus and Loki datasources.
+    Deploy Grafana with pre-configured Prometheus and Tempo datasources.
 
     Args:
         plan: Kurtosis plan object
         prometheus_service: Deployed Prometheus service
-        loki_service: Deployed Loki service
+        tempo_service: Deployed Tempo service
 
     Returns:
         Grafana service object
     """
 
-    plan.print("📦 Deploying Grafana (visualization)...")
+    plan.print("Deploying Grafana (visualization)...")
 
     # Upload static Grafana datasource configuration
     # Note: Using static file to avoid template parsing issues
+    # Path is relative to this file (src/), so go up one level to package root
     datasource_artifact = plan.upload_files(
-        src="./grafana-datasources.yml", name="grafana-datasources"
+        src="../grafana-datasources.yml", name="grafana-datasources"
     )
-
-    # NOTE: Dashboard provisioning is skipped for now to avoid template parsing issues.
-    # Users can create custom dashboards in Grafana UI after deployment.
-    # The datasources (Prometheus + Loki) are pre-configured and ready to use.
 
     # Deploy Grafana service
     grafana_service = plan.add_service(
@@ -337,36 +327,33 @@ def deploy_grafana(plan, prometheus_service, loki_service):
                 "GF_USERS_ALLOW_SIGN_UP": "false",
             },
         ),
-        description="Grafana metrics and logs visualization",
+        description="Grafana metrics and traces visualization",
     )
 
-    plan.print("✅ Grafana deployed at http://grafana:3000")
-    plan.print("   Default credentials: admin/admin")
+    plan.print("   Grafana deployed at http://grafana:3000")
     plan.print("   Pre-configured datasources:")
     plan.print("     - Prometheus (metrics)")
-    plan.print("     - Loki (logs)")
-    plan.print("   Dashboards: Create custom dashboards in Grafana UI")
+    plan.print("     - Tempo (traces)")
 
     return grafana_service
 
 
 # NOTE: Dashboard functions removed - users create dashboards in Grafana UI
 # Dashboards were removed to avoid template parsing issues with JSON content.
-# The datasources (Prometheus + Loki) are pre-configured for easy dashboard creation.
+# The datasources (Prometheus + Tempo) are pre-configured for easy dashboard creation.
 
 
 def deploy_observability_stack(plan, config):
     """
-    Deploy the complete observability stack (Prometheus + Grafana + Loki).
+    Deploy the complete observability stack (Prometheus + Grafana + Tempo).
 
     This function deploys the observability stack EARLY - before monitored services
     exist. It uses DNS forward references to pre-configure all scrape targets.
 
     Deployment order:
-    1. Loki (log aggregation backend)
-    2. Promtail (log collector)
-    3. Prometheus (metrics collection)
-    4. Grafana (visualization with both datasources)
+    1. Tempo (distributed tracing backend)
+    2. Prometheus (metrics collection)
+    3. Grafana (visualization with both datasources)
 
     Args:
         plan: Kurtosis plan object
@@ -381,40 +368,36 @@ def deploy_observability_stack(plan, config):
 
     if not enable_observability:
         plan.print("")
-        plan.print("⏭️  Observability stack disabled in configuration")
+        plan.print("Observability stack disabled in configuration")
         return None
 
     plan.print("")
     plan.print("=" * 70)
-    plan.print("📊 Deploying Observability Stack (Early Deployment)")
+    plan.print("Step 1/9: Deploying Observability Stack (Early Deployment)")
     plan.print("=" * 70)
     plan.print("")
-    plan.print("ℹ️  Deploying BEFORE monitored services")
+    plan.print("   Deploying BEFORE monitored services")
     plan.print("   Targets will show as 'down' until services start")
-    plan.print("   This ensures zero-loss metrics collection")
+    plan.print("   This ensures zero-loss metrics and trace collection")
     plan.print("")
 
-    # Step 1: Deploy Loki
-    loki_service = deploy_loki(plan)
+    # Step 1: Deploy Tempo
+    tempo_service = deploy_tempo(plan)
     plan.print("")
 
-    # Wait for Loki to be ready
+    # Wait for Tempo to be ready
     plan.wait(
-        service_name="loki",
+        service_name="tempo",
         recipe=GetHttpRequestRecipe(port_id="http", endpoint="/ready"),
         field="code",
         assertion="==",
         target_value=200,
         timeout="30s",
     )
-    plan.print("   ✅ Loki is ready")
+    plan.print("   Tempo is ready")
     plan.print("")
 
-    # Step 2: Deploy Promtail
-    promtail_service = deploy_promtail(plan, loki_service)
-    plan.print("")
-
-    # Step 3: Deploy Prometheus
+    # Step 2: Deploy Prometheus
     prometheus_service = deploy_prometheus(plan, config)
     plan.print("")
 
@@ -427,11 +410,11 @@ def deploy_observability_stack(plan, config):
         target_value=200,
         timeout="30s",
     )
-    plan.print("   ✅ Prometheus is ready")
+    plan.print("   Prometheus is ready")
     plan.print("")
 
-    # Step 4: Deploy Grafana
-    grafana_service = deploy_grafana(plan, prometheus_service, loki_service)
+    # Step 3: Deploy Grafana
+    grafana_service = deploy_grafana(plan, prometheus_service, tempo_service)
     plan.print("")
 
     # Wait for Grafana to be ready
@@ -443,33 +426,28 @@ def deploy_observability_stack(plan, config):
         target_value=200,
         timeout="60s",
     )
-    plan.print("   ✅ Grafana is ready")
+    plan.print("   Grafana is ready")
     plan.print("")
 
     plan.print("=" * 70)
-    plan.print("✅ Observability Stack Ready")
+    plan.print("Observability Stack Ready")
     plan.print("=" * 70)
     plan.print("")
-    plan.print("🔍 Public Access (Exposed):")
-    plan.print("   Grafana:    http://grafana:3000 (admin/admin)")
+    plan.print("Public Access:")
+    plan.print("   Grafana:    http://grafana:3000 (anonymous admin)")
     plan.print("")
-    plan.print("🔒 Internal Services (Enclave-only):")
-    plan.print("   Prometheus: http://prometheus:9090 (queried by Grafana)")
-    plan.print("   Loki:       http://loki:3100 (queried by Grafana)")
-    plan.print("   Promtail:   http://promtail:9080 (pushes to Loki)")
+    plan.print("Internal Services:")
+    plan.print("   Prometheus: http://prometheus:9090 (metrics)")
+    plan.print("   Tempo:      http://tempo:3200 (traces)")
+    plan.print("   Tempo:      tempo:6831/UDP (Jaeger receiver for Bee nodes)")
     plan.print("")
-    plan.print("📊 Creating Dashboards:")
-    plan.print("   Access Grafana at http://grafana:3000 to create custom dashboards")
-    plan.print("   Both Prometheus and Loki datasources are pre-configured")
-    plan.print("")
-    plan.print("💡 To access internal services for debugging:")
-    plan.print("   kurtosis port print <enclave> prometheus http")
-    plan.print("   kurtosis port print <enclave> loki http")
+    plan.print("Logs:")
+    plan.print("   Use: kurtosis service logs <enclave> <service>")
+    plan.print("   Or run `kurtosis grafloki start` before deployment")
     plan.print("")
 
     return {
         "prometheus": prometheus_service,
-        "loki": loki_service,
-        "promtail": promtail_service,
+        "tempo": tempo_service,
         "grafana": grafana_service,
     }
