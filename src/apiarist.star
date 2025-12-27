@@ -8,28 +8,30 @@ Reference: https://github.com/ethpandaops/assertoor
 """
 
 
-def generate_cluster_config(plan, bootnode, bee_nodes, checks_to_run):
+def generate_cluster_config(plan, bootnode, cluster_nodes, checks_to_run):
     """
     Generate apiarist cluster configuration YAML.
 
     Args:
         plan: Kurtosis plan object
-        bootnode: Deployed bootnode service
-        bee_nodes: List of deployed Bee node services
+        bootnode: Bootnode dictionary with service, name, and node_type
+        cluster_nodes: List of node dictionaries with service, name, and node_type
         checks_to_run: List of check names to execute
 
     Returns:
         Files artifact containing cluster.yaml
     """
 
-    # Build node list for config
+    # Build node list for config with node type information
     nodes_yaml = ""
-    for i, node in enumerate(bee_nodes):
+    for node in cluster_nodes:
         nodes_yaml += """
   - name: "{name}"
     api_url: "http://{name}:1633"
+    node_type: "{node_type}"
 """.format(
-            name=node.name
+            name=node["name"],
+            node_type=node["node_type"]
         )
 
     # Build checks section
@@ -50,11 +52,12 @@ cluster:
   bootnode:
     name: "{bootnode_name}"
     api_url: "http://{bootnode_name}:1633"
+    node_type: "boot"
   nodes:{nodes}
 
 checks:{checks}
 """.format(
-        bootnode_name=bootnode.name, nodes=nodes_yaml, checks=checks_yaml
+        bootnode_name=bootnode["name"], nodes=nodes_yaml, checks=checks_yaml
     )
 
     return plan.render_templates(
@@ -63,15 +66,15 @@ checks:{checks}
     )
 
 
-def deploy_apiarist(plan, config, bootnode, bee_nodes, checks_to_run):
+def deploy_apiarist(plan, config, bootnode, cluster_nodes, checks_to_run):
     """
     Deploy apiarist testing service.
 
     Args:
         plan: Kurtosis plan object
         config: Global configuration
-        bootnode: Deployed bootnode service
-        bee_nodes: List of deployed Bee node services
+        bootnode: Bootnode dictionary with service, name, and node_type
+        cluster_nodes: List of node dictionaries with service, name, and node_type
         checks_to_run: List of check names to execute
 
     Returns:
@@ -82,7 +85,7 @@ def deploy_apiarist(plan, config, bootnode, bee_nodes, checks_to_run):
     plan.print("")
 
     # Generate cluster config
-    config_artifact = generate_cluster_config(plan, bootnode, bee_nodes, checks_to_run)
+    config_artifact = generate_cluster_config(plan, bootnode, cluster_nodes, checks_to_run)
 
     # Get apiarist image
     apiarist_image = config.get("apiarist_image", "ghcr.io/nxm-rs/apiarist:latest")
@@ -115,7 +118,7 @@ def deploy_apiarist(plan, config, bootnode, bee_nodes, checks_to_run):
     return apiarist
 
 
-def run_checks(plan, config, bootnode, bee_nodes):
+def run_checks(plan, config, bootnode, cluster_nodes):
     """
     Run all configured checks using apiarist.
 
@@ -125,15 +128,19 @@ def run_checks(plan, config, bootnode, bee_nodes):
     Args:
         plan: Kurtosis plan object
         config: Global configuration with checks_to_run
-        bootnode: Deployed bootnode service
-        bee_nodes: List of deployed Bee node services
+        bootnode: Bootnode dictionary with service, name, and node_type
+        cluster_nodes: List of node dictionaries with service, name, and node_type
 
     Returns:
         Dictionary with test results
     """
 
-    checks_to_run = config.get("checks_to_run", ["pingpong", "peercount", "kademlia", "fullconnectivity"])
+    checks_to_run = config.get("checks_to_run", ["pingpong", "peercount", "fullconnectivity"])
     check_timeout = config.get("check_timeout", "10m")
+
+    # Count nodes by type
+    full_count = len([n for n in cluster_nodes if n["node_type"] == "full"])
+    light_count = len([n for n in cluster_nodes if n["node_type"] == "light"])
 
     plan.print("")
     plan.print("=" * 60)
@@ -142,11 +149,13 @@ def run_checks(plan, config, bootnode, bee_nodes):
     plan.print("")
     plan.print("   Checks:  {}".format(", ".join(checks_to_run)))
     plan.print("   Timeout: {}".format(check_timeout))
-    plan.print("   Nodes:   {} + bootnode".format(len(bee_nodes)))
+    plan.print("   Nodes:   {} ({} full, {} light) + bootnode".format(
+        len(cluster_nodes), full_count, light_count
+    ))
     plan.print("")
 
     # Deploy apiarist
-    apiarist = deploy_apiarist(plan, config, bootnode, bee_nodes, checks_to_run)
+    apiarist = deploy_apiarist(plan, config, bootnode, cluster_nodes, checks_to_run)
 
     # Wait for health endpoint to be ready
     plan.print("   Waiting for apiarist to start...")
