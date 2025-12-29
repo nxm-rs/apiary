@@ -37,15 +37,16 @@ kurtosis run .
 
 | Parameter | Type | Default | What it does |
 |-----------|------|---------|-------------|
-| `bee_count` | int | 3 | How many bees in your hive |
+| `full_node_count` | int | 4 | Number of full Bee nodes |
+| `light_node_count` | int | 0 | Number of light Bee nodes |
 | `bee_image` | string | `ethersphere/bee:latest` | Bee Docker image |
 | `reth_image` | string | `ghcr.io/paradigmxyz/reth:latest` | Reth Docker image |
 | `network_id` | int | 0 | Swarm network ID |
 | `enable_swap` | bool | true | Enable SWAP payment protocol |
-| `full_node` | bool | true | Full nodes vs light nodes |
 | `verbosity` | int | 5 | Log verbosity (0-5) |
 | `enable_observability` | bool | true | Deploy Prometheus/Grafana stack |
-| `checks_to_run` | list | `["pingpong", "peercount", "kademlia", "fullconnectivity"]` | Tests to run |
+| `checks_to_run` | list | `["pingpong", "peercount", "fullconnectivity", "smoke"]` | Tests to run |
+| `check_options` | object | `{}` | Per-check configuration (see below) |
 | `apiarist_image` | string | `ghcr.io/nxm-rs/apiarist:latest` | Apiarist Docker image |
 | `check_timeout` | string | `10m` | Max time for all checks |
 
@@ -55,16 +56,53 @@ Apiary runs integration tests via [Apiarist](https://github.com/nxm-rs/apiarist)
 
 ### Available Checks
 
-**P0 - Core Protocol (default):**
+**P0 - Core Protocol:**
 | Check | Description |
 |-------|-------------|
 | `pingpong` | Peer connectivity and RTT measurement |
 | `peercount` | Validate minimum peer counts |
-| `kademlia` | DHT topology validation (depth, bins) |
 | `fullconnectivity` | Full mesh connectivity test |
 
-**P1 - Data Operations (coming soon):**
-- `smoke`, `pushsync`, `retrieval`, `fileretrieval`
+**P1 - Data Operations:**
+| Check | Description |
+|-------|-------------|
+| `smoke` | Upload/download sanity check (supports long-running mode) |
+
+**Coming Soon:**
+- `pushsync`, `retrieval`, `fileretrieval`
+
+### Smoke Check Configuration
+
+The `smoke` check supports both single-shot and long-running modes:
+
+**Single-shot (default):** Uploads 1KB, downloads from all nodes, exits.
+
+**Long-running (like beekeeper):** Continuously uploads/downloads for a specified duration.
+
+```json
+{
+  "checks_to_run": ["smoke"],
+  "check_timeout": "13h",
+  "check_options": {
+    "smoke": {
+      "duration_secs": 43200,
+      "file_sizes": [1024, 10240, 102400, 1048576],
+      "sync_wait_ms": 60000,
+      "iteration_wait_secs": 300
+    }
+  }
+}
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `duration_secs` | 0 (single-shot) | Total run duration in seconds |
+| `data_size` | 1024 | File size in bytes (single size) |
+| `file_sizes` | [1024] | Multiple file sizes to test per iteration |
+| `sync_wait_ms` | 2000 | Wait after upload for network sync |
+| `iteration_wait_secs` | 5 | Wait between iterations |
+| `seed` | random | PRNG seed for reproducible tests |
+| `batch_id` | auto | Specific postage batch ID to use |
 
 ### Running Specific Checks
 
@@ -95,26 +133,44 @@ curl http://localhost:$PORT/metrics
 
 ### Example Configurations
 
-**Minimal Setup** (2 light nodes, no SWAP, no observability):
+**Minimal Setup** (2 nodes, no SWAP, no observability):
 ```json
 {
-  "bee_count": 2,
+  "full_node_count": 2,
   "enable_swap": false,
-  "full_node": false,
   "enable_observability": false,
   "verbosity": 3,
-  "checks_to_run": []
-}
-```
-
-**Stress Test** (10 nodes, maximum verbosity):
-```json
-{
-  "bee_count": 10,
-  "verbosity": 5,
   "checks_to_run": ["pingpong"]
 }
 ```
+
+**Stress Test** (10 nodes, all checks):
+```json
+{
+  "full_node_count": 10,
+  "verbosity": 5,
+  "checks_to_run": ["pingpong", "peercount", "fullconnectivity", "smoke"]
+}
+```
+
+**Long-Running Smoke Test** (12 hours, like beekeeper):
+```json
+{
+  "full_node_count": 4,
+  "checks_to_run": ["smoke"],
+  "check_timeout": "13h",
+  "check_options": {
+    "smoke": {
+      "duration_secs": 43200,
+      "file_sizes": [1024, 10240, 102400, 1048576],
+      "sync_wait_ms": 60000,
+      "iteration_wait_secs": 300
+    }
+  }
+}
+```
+
+Use `network_params_smoke_longrun.json` for the long-running configuration.
 
 ## Services
 
@@ -276,9 +332,11 @@ make clean     # Remove enclave
 ```
 
 Available configurations:
-- `network_params.json` - Full setup (3 nodes, observability, all P0 checks)
-- `network_params_minimal.json` - Minimal (2 light nodes, no observability)
-- `network_params_local.json` - Local dev (2 nodes, uses apiarist:local image)
+- `network_params.json` - Full setup (4 nodes, observability, all checks including smoke)
+- `network_params_minimal.json` - Minimal (2 nodes, no observability, pingpong only)
+- `network_params_local.json` - Local dev (4 nodes, uses apiarist:local image)
+- `network_params_large.json` - Large cluster (10 nodes, all checks)
+- `network_params_smoke_longrun.json` - Long-running smoke test (12 hours, like beekeeper)
 
 ## License
 
