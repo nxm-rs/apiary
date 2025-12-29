@@ -170,9 +170,11 @@ def run(plan, args={}):
 
     # Step 7: Deploy Bee cluster nodes (full and light)
     cluster_node_count = full_node_count + light_node_count
-    plan.print("Step 7/9: Deploying {} Bee node(s) ({} full, {} light)...".format(
-        cluster_node_count, full_node_count, light_node_count
-    ))
+    plan.print(
+        "Step 7/9: Deploying {} Bee node(s) ({} full, {} light)...".format(
+            cluster_node_count, full_node_count, light_node_count
+        )
+    )
     plan.print("")
 
     # Deploy full nodes first
@@ -182,7 +184,12 @@ def run(plan, args={}):
 
     # Deploy light nodes (if any)
     light_nodes = bee.deploy_light_nodes(
-        plan, config, contract_addresses, key_artifacts, bootnode_underlay, full_node_count
+        plan,
+        config,
+        contract_addresses,
+        key_artifacts,
+        bootnode_underlay,
+        full_node_count,
     )
 
     # Combine all cluster nodes for unified handling
@@ -208,9 +215,7 @@ def run(plan, args={}):
     plan.wait(
         service_name="bootnode",
         recipe=GetHttpRequestRecipe(
-            port_id="api",
-            endpoint="/topology",
-            extract={"connected": ".connected"}
+            port_id="api", endpoint="/topology", extract={"connected": ".connected"}
         ),
         field="extract.connected",
         assertion=">=",
@@ -218,7 +223,11 @@ def run(plan, args={}):
         timeout="2m",
         interval="5s",
     )
-    plan.print("   Peer discovery complete - bootnode has {} connected peers".format(cluster_node_count))
+    plan.print(
+        "   Peer discovery complete - bootnode has {} connected peers".format(
+            cluster_node_count
+        )
+    )
     plan.print("")
 
     # Step 9: Run checks via apiarist
@@ -259,16 +268,20 @@ def run(plan, args={}):
     plan.print("")
     plan.print("Test Results:")
     plan.print("  Checks run: {}".format(", ".join(config["checks_to_run"])))
-    plan.print("  Passed: {} | Failed: {}".format(
-        test_results.get("checks_passed", "?"),
-        test_results.get("checks_failed", "?")
-    ))
+    plan.print(
+        "  Passed: {} | Failed: {}".format(
+            test_results.get("checks_passed", "?"),
+            test_results.get("checks_failed", "?"),
+        )
+    )
     plan.print("")
     plan.print("Quick Commands:")
     plan.print("  kurtosis service inspect <enclave> reth-swap")
     plan.print("  kurtosis service inspect <enclave> bootnode")
     if full_nodes:
-        plan.print("  kurtosis service inspect <enclave> {}".format(full_nodes[0]["name"]))
+        plan.print(
+            "  kurtosis service inspect <enclave> {}".format(full_nodes[0]["name"])
+        )
     plan.print("  kurtosis service logs <enclave> reth-swap")
     plan.print("  kurtosis service logs <enclave> bootnode")
     plan.print("")

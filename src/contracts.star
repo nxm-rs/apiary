@@ -215,7 +215,9 @@ tail -f /dev/null
         "test_token": test_token_result["output"],
         "postage_stamp": postage_stamp_result["output"],
         "storage_price_oracle": storage_price_oracle_result["output"],
-        "price_oracle": swap_price_oracle_result["output"],  # Bee nodes use SwapPriceOracle
+        "price_oracle": swap_price_oracle_result[
+            "output"
+        ],  # Bee nodes use SwapPriceOracle
         "staking": stake_registry_result["output"],
         "redistribution": redistribution_result["output"],
         "swap_factory": swap_factory_result["output"],
@@ -224,12 +226,18 @@ tail -f /dev/null
     plan.print("Smart contracts deployed successfully")
     plan.print("   TestToken:           {}".format(contract_addresses["test_token"]))
     plan.print("   PostageStamp:        {}".format(contract_addresses["postage_stamp"]))
-    plan.print("   StoragePriceOracle:  {}".format(contract_addresses["storage_price_oracle"]))
+    plan.print(
+        "   StoragePriceOracle:  {}".format(contract_addresses["storage_price_oracle"])
+    )
     plan.print("   SwapPriceOracle:     {}".format(contract_addresses["price_oracle"]))
     plan.print("   StakeRegistry:       {}".format(contract_addresses["staking"]))
-    plan.print("   Redistribution:      {}".format(contract_addresses["redistribution"]))
+    plan.print(
+        "   Redistribution:      {}".format(contract_addresses["redistribution"])
+    )
     plan.print("   SwapFactory:         {}".format(contract_addresses["swap_factory"]))
     plan.print("")
-    plan.print("   BEE_PRICE_ORACLE_ADDRESS: {}".format(contract_addresses["price_oracle"]))
+    plan.print(
+        "   BEE_PRICE_ORACLE_ADDRESS: {}".format(contract_addresses["price_oracle"])
+    )
 
     return contract_addresses

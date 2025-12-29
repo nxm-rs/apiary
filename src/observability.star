@@ -117,7 +117,8 @@ overrides:
 
     # Upload Tempo config as artifact
     tempo_config_artifact = plan.render_templates(
-        name="tempo-config", config={"tempo.yaml": struct(template=tempo_config, data={})}
+        name="tempo-config",
+        config={"tempo.yaml": struct(template=tempo_config, data={})},
     )
 
     # Deploy Tempo service
@@ -129,18 +130,12 @@ overrides:
                 "http": PortSpec(
                     number=3200, transport_protocol="TCP", application_protocol="http"
                 ),
-                "jaeger-compact": PortSpec(
-                    number=6831, transport_protocol="UDP"
-                ),
-                "jaeger-binary": PortSpec(
-                    number=6832, transport_protocol="UDP"
-                ),
+                "jaeger-compact": PortSpec(number=6831, transport_protocol="UDP"),
+                "jaeger-binary": PortSpec(number=6832, transport_protocol="UDP"),
                 "jaeger-http": PortSpec(
                     number=14268, transport_protocol="TCP", application_protocol="http"
                 ),
-                "otlp-grpc": PortSpec(
-                    number=4317, transport_protocol="TCP"
-                ),
+                "otlp-grpc": PortSpec(number=4317, transport_protocol="TCP"),
                 "otlp-http": PortSpec(
                     number=4318, transport_protocol="TCP", application_protocol="http"
                 ),

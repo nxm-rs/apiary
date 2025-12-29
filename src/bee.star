@@ -50,13 +50,23 @@ def _base_env_vars(config, contract_addresses, node_name):
         "BEE_ALLOW_PRIVATE_CIDRS": "true",
         "BEE_CORS_ALLOWED_ORIGINS": "*",
         # Distributed tracing - sends traces to Tempo
-        "BEE_TRACING_ENABLE": "true" if config.get("enable_observability", True) else "false",
+        "BEE_TRACING_ENABLE": "true"
+        if config.get("enable_observability", True)
+        else "false",
         "BEE_TRACING_ENDPOINT": "tempo:6831",
         "BEE_TRACING_SERVICE_NAME": node_name,
     }
 
 
-def _deploy_bee_node(plan, config, contract_addresses, key_artifact, node_name, node_type, bootnode_underlay=None):
+def _deploy_bee_node(
+    plan,
+    config,
+    contract_addresses,
+    key_artifact,
+    node_name,
+    node_type,
+    bootnode_underlay=None,
+):
     """
     Deploy a single Bee node with the specified configuration.
 
