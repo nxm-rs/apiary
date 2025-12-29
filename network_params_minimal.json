@@ -1,11 +1,10 @@
 {
-  "bee_count": 2,
+  "full_node_count": 2,
+  "light_node_count": 0,
   "bee_image": "ethersphere/bee:latest",
   "reth_image": "ghcr.io/paradigmxyz/reth:latest",
   "network_id": 0,
   "enable_swap": false,
-  "enable_debug_api": true,
-  "full_node": false,
   "verbosity": 3,
   "enable_observability": false,
   "checks_to_run": ["pingpong"]

@@ -1,0 +1,19 @@
+{
+  "full_node_count": 4,
+  "light_node_count": 0,
+  "bee_image": "ethersphere/bee:latest",
+  "reth_image": "ghcr.io/paradigmxyz/reth:latest",
+  "network_id": 0,
+  "enable_swap": true,
+  "verbosity": 5,
+  "checks_to_run": ["smoke"],
+  "check_timeout": "13h",
+  "check_options": {
+    "smoke": {
+      "duration_secs": 43200,
+      "file_sizes": [1024, 10240, 102400, 1048576],
+      "sync_wait_ms": 60000,
+      "iteration_wait_secs": 300
+    }
+  }
+}

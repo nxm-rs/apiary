@@ -40,9 +40,12 @@ DEFAULT_CONFIG = {
     # Observability
     "enable_observability": True,
     # Testing
-    "checks_to_run": ["pingpong", "peercount", "fullconnectivity"],
+    "checks_to_run": ["pingpong", "peercount", "fullconnectivity", "smoke"],
     "apiarist_image": "ghcr.io/nxm-rs/apiarist:latest",
     "check_timeout": "10m",
+    # Check-specific options (empty = use defaults)
+    # Example: {"smoke": {"duration_secs": 3600, "file_sizes": [1024, 10240]}}
+    "check_options": {},
 }
 
 
@@ -63,6 +66,8 @@ def run(plan, args={}):
             - checks_to_run: List of checks to execute
             - apiarist_image: Apiarist Docker image
             - check_timeout: Maximum time for all checks (default: 10m)
+            - check_options: Per-check configuration options (default: {})
+                Example: {"smoke": {"duration_secs": 3600, "file_sizes": [1024, 10240]}}
 
     Returns:
         Dictionary with deployment information and test results

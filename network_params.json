@@ -1,11 +1,11 @@
 {
-  "bee_count": 3,
+  "full_node_count": 4,
+  "light_node_count": 0,
   "bee_image": "ethersphere/bee:latest",
   "reth_image": "ghcr.io/paradigmxyz/reth:latest",
   "network_id": 0,
   "enable_swap": true,
-  "enable_debug_api": true,
-  "full_node": true,
   "verbosity": 5,
-  "checks_to_run": ["pingpong", "peercount", "kademlia", "fullconnectivity"]
+  "checks_to_run": ["pingpong", "peercount", "fullconnectivity", "smoke"],
+  "check_timeout": "15m"
 }
