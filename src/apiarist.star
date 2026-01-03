@@ -230,10 +230,6 @@ def run_checks(plan, config, bootnode, cluster_nodes):
     check_options = config.get("check_options", {})
     check_timeout = config.get("check_timeout", "10m")
 
-    # Note: Postage batch creation is now handled by apiarist checks themselves.
-    # Apiary handles infrastructure (nodes, network, contracts), while apiarist
-    # handles application-level operations like batch creation as part of testing.
-
     # Count nodes by type
     full_count = len([n for n in cluster_nodes if n["node_type"] == "full"])
     light_count = len([n for n in cluster_nodes if n["node_type"] == "light"])
