@@ -55,6 +55,10 @@ def _base_env_vars(config, contract_addresses, node_name):
         else "false",
         "BEE_TRACING_ENDPOINT": "tempo:6831",
         "BEE_TRACING_SERVICE_NAME": node_name,
+        # Disable warmup gate for local devnets - bee nodes normally wait 5 minutes
+        # before participating in pushsync to ensure stable neighborhood view.
+        # For testing, we disable this to allow immediate chunk propagation.
+        "BEE_WARMUP_TIME": "0s",
     }
 
 
