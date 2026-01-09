@@ -4,9 +4,11 @@
 # Settings
 ENCLAVE_NAME ?= apiary-local
 APIARIST_DIR := ../apiarist
+BEE_DIR := ../bee
 APIARIST_IMAGE ?= apiarist:local
+BEE_IMAGE ?= bee:local
 
-.PHONY: help run run-local run-minimal clean logs status
+.PHONY: help run run-local run-minimal clean logs status build-apiarist build-bee
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -21,7 +23,7 @@ run: ## Run apiary with default config (uses published images)
 run-minimal: ## Run apiary with minimal config (uses published images)
 	kurtosis run . --enclave $(ENCLAVE_NAME) --args-file network_params_minimal.json
 
-run-local: build-apiarist ## Build local apiarist and run apiary with it
+run-local: build-apiarist build-bee ## Build local images and run apiary
 	kurtosis run . --enclave $(ENCLAVE_NAME) --args-file network_params_local.json
 
 run-stress: ## Run apiary stress test (10 nodes)
@@ -36,6 +38,12 @@ build-apiarist: ## Build apiarist Docker image locally
 	cd $(APIARIST_DIR) && docker build -t $(APIARIST_IMAGE) .
 	@echo ""
 	@echo "Built: $(APIARIST_IMAGE)"
+
+build-bee: ## Build bee Docker image locally (from source with local fixes)
+	@echo "Building bee:local from source..."
+	cd $(BEE_DIR) && make docker-build BEE_IMAGE=$(BEE_IMAGE)
+	@echo ""
+	@echo "Built: $(BEE_IMAGE)"
 
 # ============================================================================
 # Monitoring

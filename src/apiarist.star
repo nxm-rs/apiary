@@ -146,6 +146,11 @@ def create_postage_batch(plan, node_name, amount="100000000", depth="17"):
     """
     Create a postage batch on a node for upload operations.
 
+    NOTE: This function is provided for advanced use cases. Normally, apiarist
+    checks handle batch creation themselves via get_or_create_batch(), following
+    beekeeper's pattern. Use this only if you need to pre-create batches for
+    specific testing scenarios.
+
     Args:
         plan: Kurtosis plan object
         node_name: Name of the node to create the batch on
@@ -224,13 +229,6 @@ def run_checks(plan, config, bootnode, cluster_nodes):
     )
     check_options = config.get("check_options", {})
     check_timeout = config.get("check_timeout", "10m")
-
-    # If smoke check is enabled, ensure a postage batch exists
-    if "smoke" in checks_to_run:
-        # Create a postage batch on the first full node (or bootnode if no full nodes)
-        batch_node = cluster_nodes[0]["name"] if cluster_nodes else bootnode["name"]
-        create_postage_batch(plan, batch_node)
-        wait_for_postage_batch(plan, batch_node)
 
     # Count nodes by type
     full_count = len([n for n in cluster_nodes if n["node_type"] == "full"])
